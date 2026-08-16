@@ -1,0 +1,22 @@
+{
+  "name": "trajectory-groundedness",
+  "version": "0.1.0",
+  "description": "Verify that every claim and every tool argument traces to a real observation, by following provenance edges through the trajectory DAG instead of matching text against a context window that contains the agent's own inventions.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": { "build": "tsc", "prepack": "npm run build", "test": "vitest run" },
+  "keywords": ["llm", "agents", "grounding", "provenance", "hallucination", "tool-use"],
+  "author": "Nick Raddon",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/nradawg/trajectory-groundedness.git" },
+  "engines": { "node": ">=18" },
+  "devDependencies": { "@types/node": "^26.1.2", "typescript": "^5.5.0", "vitest": "^2.0.0" }
+}

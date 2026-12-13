@@ -37,6 +37,13 @@ export {
 
 export { extractValues, tokenize } from './text.js';
 
+export {
+  fromAnthropicMessages,
+  fromOpenAIMessages,
+  type AdapterOptions,
+  type ArgHandling,
+} from './adapters.js';
+
 import { verify } from './verify.js';
 import { buildIndex, indexContains } from './text.js';
 import type { TrajectoryNode, TrajectoryReport, VerifyOptions } from './types.js';

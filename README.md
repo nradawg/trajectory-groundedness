@@ -100,9 +100,55 @@ Inside a report, three things are refused rather than passed:
 
 Arguments the agent legitimately chose itself, such as a page size, are declared with `origin: 'agent'`. They are accepted by default, because forcing callers to invent provenance for a constant teaches the encoding to lie, and they are always listed in `report.agentChosen`, because an escape hatch that disappears from the report is an escape hatch that gets used for identifiers.
 
+## Starting from a transcript you already have
+
+Nobody has trajectory nodes lying around. What people have is a message list, so two adapters build the nodes from one:
+
+```ts
+import { fromAnthropicMessages, fromOpenAIMessages, verifyTrajectory } from 'trajectory-groundedness';
+
+const report = verifyTrajectory(fromAnthropicMessages(messages));
+```
+
+`fromAnthropicMessages` reads `tool_use`, `tool_result` and `thinking` blocks, and takes either the messages array or a request body with `system`. `fromOpenAIMessages` reads Chat Completions `tool_calls` with `role: 'tool'` results, and Responses API `function_call` items. Node ids name the message and block they came from, so a finding on `call:m3.0` is block 0 of message 3.
+
+A transcript does not say where an argument came from, so the adapter declares the widest honest provenance: every user message, system prompt and tool result that arrived before the call. That sounds like the observation scoped search this README argues against, and for one hop it is. Three things are still different:
+
+- Assistant text and thinking are thoughts, so restating an id is never evidence for it.
+- Every tool result is marked `echoOf` the call that produced it. An agent that invents `ord_77341`, looks it up, and gets back `Order ord_77341 was not found` has not observed that id, and the refund that follows is `roundTripped` rather than `grounded`. `examples/refund.anthropic.json` is that transcript.
+- An argument one edit from a real id is a `nearMiss` that names the id it resembles.
+
+Arguments are flattened by path (`filters.ids[0]`). Numbers are traced, and so is any single token carrying a digit, an at sign or a scheme separator, which is the same rule claims use. A bare word such as a username is declared `origin: 'agent'` unless `classifyArg` returns `'trace'` for it. Prose is the agent's own wording, so only the checkable values inside it are traced (`query#1`, `query#2`), and prose with none is declared `origin: 'agent'` and listed in `report.agentChosen`. Booleans and nulls are left out. The final assistant message is checked as a claim when it contains something checkable; `claims: 'all'` or `claims: 'none'` changes that.
+
+Numbers are traced by default, which means `limit: 10` fails until you say it is the agent's to choose. That is deliberate, because the adapter cannot tell a page size from a refund amount:
+
+```ts
+fromAnthropicMessages(messages, {
+  classifyArg: ({ tool, path }) => (tool === 'search' && path === 'limit' ? 'agent' : undefined),
+});
+```
+
+The same hook returns `'skip'` for arguments that are generated content, such as the body of a file being written. Pass `echoToolResults: false` when a tool legitimately confirms values the agent proposed.
+
+What the adapters cannot give you is `derived`. A transcript has no derivation edges, so a total the model computed correctly is reported as unsupported. Convert with the adapter, then add the derivation nodes for the values that need them.
+
+## Running it in CI
+
+```bash
+npm run build
+node dist/bin.js examples/refund.anthropic.json     # exits 1: the refund id was never observed
+node dist/bin.js --format openai --claims none run.json
+node dist/bin.js --nodes transcript.json            # print the converted nodes, to edit by hand
+cat transcript.json | node dist/bin.js              # standard input works too
+```
+
+Installed as a dependency, the same entry point is the `trajectory-groundedness` bin.
+
+The report is printed as JSON on standard output and each failure's `detail` on standard error. The exit status is 0 when nothing failed, 1 when the report has failures and 2 when the input could not be read. The last two are separate so that a truncated export does not show up as a hallucination. The format is detected from the tool calling shapes unless `--format anthropic`, `openai` or `nodes` says otherwise.
+
 ## Known limitations
 
-**Provenance is declared, not inferred.** This module checks whether the trajectory's own account of where a value came from holds up. It cannot tell you about a value whose provenance was never recorded, and the quality of the answer is bounded by the quality of the encoding. Building the nodes is the caller's job and it is the part that takes work.
+**Provenance is declared, not inferred.** This module checks whether the trajectory's own account of where a value came from holds up. It cannot tell you about a value whose provenance was never recorded, and the quality of the answer is bounded by the quality of the encoding. The transcript adapters build the nodes for you, but the provenance they declare is the widest one a transcript supports, and anything finer, such as which observation an argument was copied from or how a total was computed, is still the caller's job.
 
 **Propositions are not checked, only the values inside them.** A claim reading "the refund was denied because the order shipped" is scored on its identifiers and numbers. Whether the causal statement follows from the observations is an entailment question this module does not touch.
 
@@ -118,7 +164,7 @@ Arguments the agent legitimately chose itself, such as a page size, are declared
 
 ```bash
 npm install
-npm test   # 85 tests: laundering through thoughts, transform chains, misattribution, round trips, near misses, malformed input
+npm test   # 112 tests: laundering through thoughts, transform chains, misattribution, round trips, near misses, malformed input, transcript adapters, command line
 ```
 
 ## License
